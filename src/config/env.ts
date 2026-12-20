@@ -136,8 +136,18 @@ function isValidRateLimitWindow(value: string): boolean {
   return Number.isFinite(milliseconds) && milliseconds > 0;
 }
 
+export class EnvironmentConfigurationError extends Error {
+  constructor(fields: Iterable<string>) {
+    const names = [...new Set(fields)].filter(Boolean).join(', ');
+    super(names
+      ? `Missing or invalid environment variables: ${names}`
+      : 'Invalid environment configuration.');
+  }
+}
+
 export function parseEnv(input: RawEnvironment): Environment {
   const nodeEnv = input.NODE_ENV ?? 'development';
+  const supabaseUrl = optionalValue(input.SUPABASE_URL);
   const serviceRoleKey = optionalValue(input.SUPABASE_SERVICE_ROLE_KEY);
   const resendApiKey = optionalValue(input.RESEND_API_KEY);
 
@@ -198,9 +208,10 @@ export function parseEnv(input: RawEnvironment): Environment {
       input.DOCS_ENABLED,
       nodeEnv !== 'production',
     ),
-    SUPABASE_URL: input.SUPABASE_URL,
-    SUPABASE_ANON_KEY: input.SUPABASE_ANON_KEY,
-    SUPABASE_JWT_ISSUER: input.SUPABASE_JWT_ISSUER ?? (input.SUPABASE_URL?.replace(/\/$/, '') + '/auth/v1'),
+    SUPABASE_URL: supabaseUrl,
+    SUPABASE_ANON_KEY: optionalValue(input.SUPABASE_ANON_KEY),
+    SUPABASE_JWT_ISSUER: optionalValue(input.SUPABASE_JWT_ISSUER) ??
+      (supabaseUrl === undefined ? undefined : `${supabaseUrl.replace(/\/$/, '')}/auth/v1`),
     SUPABASE_JWT_AUDIENCE: input.SUPABASE_JWT_AUDIENCE ?? 'authenticated',
     CORS_ORIGINS: (input.CORS_ORIGINS ?? '')
       .split(',')
@@ -214,30 +225,36 @@ export function parseEnv(input: RawEnvironment): Environment {
       : { RESEND_API_KEY: resendApiKey }),
   };
 
-  try {
-    const parsed = EnvironmentValidator.Parse(candidate);
-    const httpUrls = [
-      parsed.SUPABASE_URL,
-      parsed.SUPABASE_JWT_ISSUER,
-      ...parsed.CORS_ORIGINS,
-    ];
-    if (
-      httpUrls.some((value) => !isHttpUrl(value)) ||
-      !isValidRateLimitWindow(parsed.RATE_LIMIT_WINDOW) ||
-      !isValidRateLimitWindow(parsed.AUTH_LOGIN_RATE_LIMIT_WINDOW) ||
-      !isValidRateLimitWindow(parsed.AUTH_REGISTER_RATE_LIMIT_WINDOW) ||
-      !isValidRateLimitWindow(parsed.AUTH_REFRESH_RATE_LIMIT_WINDOW) ||
-      !isValidRateLimitWindow(parsed.AUTH_FORGOT_PASSWORD_RATE_LIMIT_WINDOW) ||
-      !isValidRateLimitWindow(parsed.AUTH_VERIFY_OTP_RATE_LIMIT_WINDOW) ||
-      !isValidRateLimitWindow(parsed.AUTH_CHANGE_EMAIL_RATE_LIMIT_WINDOW)
-    ) {
-      throw new Error('Environment value failed semantic validation');
-    }
-    return Object.freeze({
-      ...parsed,
-      CORS_ORIGINS: Object.freeze([...parsed.CORS_ORIGINS]),
-    });
-  } catch (cause) {
-    throw new Error('Invalid environment configuration', { cause });
+  if (!EnvironmentValidator.Check(candidate)) {
+    const [, errors] = EnvironmentValidator.Errors(candidate);
+    throw new EnvironmentConfigurationError(
+      errors.map((error) => error.instancePath.split('/')[1] ?? '')
+        .filter((field) => Object.hasOwn(candidate, field))
+        .filter((field) => field !== 'SUPABASE_JWT_ISSUER' || supabaseUrl !== undefined),
+    );
   }
+
+  const invalidFields: string[] = [];
+  for (const field of ['SUPABASE_URL', 'SUPABASE_JWT_ISSUER'] as const) {
+    if (!isHttpUrl(candidate[field])) invalidFields.push(field);
+  }
+  if (candidate.CORS_ORIGINS.some((origin) => !isHttpUrl(origin))) {
+    invalidFields.push('CORS_ORIGINS');
+  }
+  for (const field of [
+    'RATE_LIMIT_WINDOW',
+    'AUTH_LOGIN_RATE_LIMIT_WINDOW',
+    'AUTH_REGISTER_RATE_LIMIT_WINDOW',
+    'AUTH_REFRESH_RATE_LIMIT_WINDOW',
+    'AUTH_FORGOT_PASSWORD_RATE_LIMIT_WINDOW',
+    'AUTH_VERIFY_OTP_RATE_LIMIT_WINDOW',
+    'AUTH_CHANGE_EMAIL_RATE_LIMIT_WINDOW',
+  ] as const) {
+    if (!isValidRateLimitWindow(candidate[field])) invalidFields.push(field);
+  }
+  if (invalidFields.length > 0) throw new EnvironmentConfigurationError(invalidFields);
+  return Object.freeze({
+    ...candidate,
+    CORS_ORIGINS: Object.freeze([...candidate.CORS_ORIGINS]),
+  });
 }

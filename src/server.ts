@@ -3,7 +3,7 @@ import { config as loadEnvFile } from 'dotenv';
 import type { FastifyInstance } from 'fastify';
 
 import { buildApp } from './app.js';
-import { parseEnv, type RawEnvironment } from './config/env.js';
+import { EnvironmentConfigurationError, parseEnv, type RawEnvironment } from './config/env.js';
 import { startOrphanAvatarCleanup } from './modules/profiles/profiles.cleanup.js';
 
 type ShutdownSignal = 'SIGINT' | 'SIGTERM';
@@ -69,9 +69,12 @@ if (
   entryPoint !== undefined &&
   import.meta.url === pathToFileURL(entryPoint).href
 ) {
-  loadEnvFile();
-  void startServer().catch(() => {
-    console.error('Backend startup failed; check server configuration.');
+  loadEnvFile({ quiet: true });
+  void startServer().catch((error: unknown) => {
+    const details = error instanceof EnvironmentConfigurationError
+      ? error.message
+      : 'Check server configuration and the listen port.';
+    console.error(`Backend startup failed. ${details}`);
     process.exitCode = 1;
   });
 }
