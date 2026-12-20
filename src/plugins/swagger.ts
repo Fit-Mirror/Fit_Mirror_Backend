@@ -25,6 +25,9 @@ const swaggerPlugin: FastifyPluginAsync = async (fastify) => {
       },
     },
   });
+  fastify.get('/', { schema: { hide: true } }, async (_request, reply) =>
+    reply.redirect('/docs/'));
+
   fastify.get('/docs/openapi.json', {
     schema: { hide: true },
   }, async (_request, reply) => reply
