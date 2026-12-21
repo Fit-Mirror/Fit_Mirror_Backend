@@ -59,18 +59,7 @@ export const LoginRouteSchema = {
   },
 };
 
-export const RegisterBodySchema = Type.Object(
-  {
-    firstName: Type.String({
-      minLength: 1,
-      maxLength: 50,
-      example: 'Alex',
-    }),
-    lastName: Type.String({
-      minLength: 1,
-      maxLength: 50,
-      example: 'Shark',
-    }),
+const RegistrationCredentials = {
     email: Type.String({
       minLength: 1,
       pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$',
@@ -82,9 +71,27 @@ export const RegisterBodySchema = Type.Object(
       pattern: '^(?=.*[0-9])(?=.*[^A-Za-z0-9]).*$',
       example: 'Password1!',
     }),
-  },
-  { additionalProperties: false },
-);
+};
+
+export const RegisterBodySchema = Type.Union([
+  Type.Object({
+    ...RegistrationCredentials,
+    username: Type.String({ pattern: '^[a-zA-Z0-9_]{3,20}$', example: 'fit_legend' }),
+  }, { additionalProperties: false }),
+  Type.Object({
+    firstName: Type.String({
+      minLength: 1,
+      maxLength: 50,
+      example: 'Alex',
+    }),
+    lastName: Type.String({
+      minLength: 1,
+      maxLength: 50,
+      example: 'Shark',
+    }),
+    ...RegistrationCredentials,
+  }, { additionalProperties: false }),
+]);
 
 export const RegisterResponseSchema = Type.Object(
   {
@@ -103,18 +110,17 @@ export const RegisterResponseSchema = Type.Object(
 
 export const RegisterRouteSchema = {
   tags: ['Authentication'],
-  summary: 'Register with first name, last name, email, password, and role',
+  summary: 'Register and request an email verification code',
   description:
     'Creates an unconfirmed account and emails it a 6-digit verification ' +
     'code.\n\n' +
     'Public — no bearer token is needed. This call never returns access ' +
     'or refresh tokens.\n\n' +
-    'Names and email are trimmed, and the email is lowercased, before ' +
+    'Provide a Fit Mirror username or a first and last name. Names and ' +
+    'email are trimmed, and the email is lowercased, before ' +
     'validation.\n\n' +
     'The password needs 8 to 128 characters with at least one digit and ' +
     'one special character.\n\n' +
-    'self-declared: it is stored on the profile, can be changed later with ' +
-    '`PATCH /profiles/me`, and is not an authorization signal.\n\n' +
     '---\n\n' +
     'Next step: submit the emailed code to `POST /auth/verify-otp` with ' +
     '`type: "register"`. That call confirms the account and signs it in.',
@@ -124,15 +130,14 @@ export const RegisterRouteSchema = {
     400: ErrorResponseSchema('Malformed JSON body.'),
     409: ErrorResponseSchema('The normalized email is already registered.'),
     422: ErrorResponseSchema(
-      'firstName/lastName/email/password/role failed validation, either ' +
+      'Signup details failed validation, either ' +
         'schema validation (e.g. blank name, malformed email, password ' +
-        'missing a digit or special character, missing or unknown role) ' +
+        'missing a digit or special character) ' +
         'or a Supabase-side check (e.g. weak_password).',
     ),
     429: ErrorResponseSchema('Too many registration attempts.'),
-    500: ErrorResponseSchema(
-      'Unexpected failure while creating the account.',
-    ),
+    500: ErrorResponseSchema('Unexpected failure while creating the account.'),
+    502: ErrorResponseSchema('The verification email could not be sent.'),
   },
 };
 

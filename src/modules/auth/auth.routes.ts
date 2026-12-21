@@ -1,4 +1,5 @@
 import type { FastifyPluginCallbackTypebox } from '@fastify/type-provider-typebox';
+import type { Static } from 'typebox';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../common/errors/app-error.js';
@@ -15,6 +16,7 @@ import {
   MeRouteSchema,
   RefreshRouteSchema,
   RegisterRouteSchema,
+  type RegisterBodySchema,
   ResetPasswordRouteSchema,
   VerifyOtpRouteSchema,
 } from './auth.schema.js';
@@ -110,6 +112,7 @@ const authRoutes: FastifyPluginCallbackTypebox = (fastify, _options, done) => {
       if (typeof record.email === 'string') {
         record.email = record.email.trim().toLowerCase();
       }
+      if (typeof record.username === 'string') record.username = record.username.trim();
       if (typeof record.firstName === 'string') {
         record.firstName = record.firstName.trim();
       }
@@ -122,25 +125,23 @@ const authRoutes: FastifyPluginCallbackTypebox = (fastify, _options, done) => {
 
   const registerHandler = async (
     request: {
-      body: {
-        firstName: string;
-        lastName: string;
-        email: string;
-        password: string;
-      };
+      body: Static<typeof RegisterBodySchema>;
     },
   ): Promise<{
     message: 'Verification code sent. Check your inbox.';
     otp_required: true;
   }> => {
     try {
-      await fastify.supabase.signUp({
-        email: request.body.email,
-        password: request.body.password,
-        firstName: request.body.firstName,
-        lastName: request.body.lastName,
-      });
+      const signup = await fastify.supabase.signUp(request.body);
+      if (signup.accessToken !== null) {
+        throw new AppError({
+          code: ErrorCode.INTERNAL_ERROR,
+          statusCode: 500,
+          message: 'Signup did not require an email code. Contact Fit Mirror support.',
+        });
+      }
     } catch (cause) {
+      if (cause instanceof AppError) throw cause;
       const code = (cause as { code?: string }).code;
       if (code === 'email_exists' || code === 'user_already_exists') {
         throw new AppError({
@@ -158,6 +159,14 @@ const authRoutes: FastifyPluginCallbackTypebox = (fastify, _options, done) => {
           code: ErrorCode.RATE_LIMITED,
           statusCode: 429,
           message: 'Too many registration attempts. Please try again later.',
+          cause,
+        });
+      }
+      if (code === 'email_address_not_authorized' || code === 'email_send_failed') {
+        throw new AppError({
+          code: ErrorCode.UPSTREAM_ERROR,
+          statusCode: 502,
+          message: 'We could not send your verification email. Contact Fit Mirror support.',
           cause,
         });
       }

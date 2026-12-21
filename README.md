@@ -17,7 +17,7 @@ Run `npm ci`, `npm run build`, and `npm start`. The default local port is 3000.
 
 ## Render Free
 
-For a new deployment use **New → Blueprint**, select this repo on `main`, and review the generated web service. The Blueprint specifies `plan: free`. For an existing Web Service, use **Node**, the **Free** instance, build command `npm ci --include=dev && npm run build`, start command `npm start`, and health check path `/health`. Add the Supabase values from the example and set `DOCS_ENABLED=true`. Set `CORS_ORIGINS` to a comma-separated list of the exact frontend origins.
+For a new deployment use **New → Blueprint**, select this repo on `main`, and review the generated web service. The Blueprint specifies `plan: free`. For an existing Web Service, use **Node**, the **Free** instance, build command `npm ci --include=dev && npm run build`, start command `npm start`, and health check path `/health`. Add the Supabase values from the example and set `DOCS_ENABLED=true`. The Fit Mirror Vercel site and local Vite URL (port 5173) are allowed. Add any other frontend origins to `CORS_ORIGINS` as a comma-separated list of exact origins.
 
 Open `/docs/` on the deployed service. Execute `POST /auth/login`, copy the returned `accessToken`, and paste it into **Authorize**. Then try `GET /auth/me` or `GET /profiles/me`. For password reset, use the recovery code from `POST /auth/forgot-password` with `POST /auth/verify-otp` and use the recovery access token to call `POST /auth/reset-password`.
 

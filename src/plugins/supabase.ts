@@ -35,12 +35,8 @@ export interface PasswordCredentials {
   password: string;
 }
 
-export interface SignUpCredentials {
-  email: string;
-  password: string;
-  firstName: string;
-  lastName: string;
-}
+export type SignUpCredentials = PasswordCredentials &
+  ({ username: string } | { firstName: string; lastName: string });
 
 export interface LoginTokens {
   accessToken: string;
@@ -449,16 +445,21 @@ export function createSupabaseResources(config: Environment): SupabaseResources 
         config.SUPABASE_ANON_KEY,
         noSession,
       );
+      const displayName = 'username' in credentials
+        ? credentials.username
+        : `${credentials.firstName} ${credentials.lastName}`;
       const { data, error } = await signUpClient.auth.signUp({
         email: credentials.email,
         password: credentials.password,
         options: {
           data: {
-            first_name: credentials.firstName,
-            last_name: credentials.lastName,
-            display_name: `${credentials.firstName} ${credentials.lastName}`,
-            full_name: `${credentials.firstName} ${credentials.lastName}`,
-            username: `${credentials.firstName} ${credentials.lastName}`,
+            ...('username' in credentials ? {} : {
+              first_name: credentials.firstName,
+              last_name: credentials.lastName,
+            }),
+            display_name: displayName,
+            full_name: displayName,
+            username: displayName,
             fit_mirror_api_signup: true,
           },
         },
