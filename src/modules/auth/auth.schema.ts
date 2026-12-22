@@ -22,7 +22,7 @@ export const LoginResponseSchema = Type.Object(
   {
     $id: 'LoginResponse',
     description:
-      'Tokens issued. Do not store the refresh token in browser localStorage.',
+      'Tokens for the current device session. Persist this session only when the user opts in.',
   },
 );
 
@@ -38,7 +38,9 @@ export const LoginRouteSchema = {
     '`Authorization: Bearer <access_token>` on every protected route.\n\n' +
     '---\n\n' +
     'Keep `refresh_token` for `POST /auth/refresh` once the access token ' +
-    'expires.\n\n' +
+    'expires. The client can remember the session on this device or keep it ' +
+    'for the current app session only. Use `POST /auth/logout` to revoke ' +
+    'this device’s session.\n\n' +
     'A newly registered account cannot sign in until its emailed code ' +
     'has been confirmed through `POST /auth/verify-otp`.',
   body: LoginBodySchema,

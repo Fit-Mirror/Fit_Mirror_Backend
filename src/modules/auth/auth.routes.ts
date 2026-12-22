@@ -27,6 +27,10 @@ function supabaseErrorCode(cause: unknown): string | undefined {
 }
 
 const authRoutes: FastifyPluginCallbackTypebox = (fastify, _options, done) => {
+  fastify.addHook('onRequest', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+
   const normalizeEmailPreValidation = (request: FastifyRequest): Promise<void> => {
     const body = request.body;
     if (typeof body === 'object' && body !== null) {
