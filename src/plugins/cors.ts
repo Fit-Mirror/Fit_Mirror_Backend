@@ -10,7 +10,7 @@ const corsPlugin: FastifyPluginAsync = async (fastify) => {
   ]);
 
   await fastify.register(cors, {
-    methods: ['GET', 'HEAD', 'POST', 'PATCH'],
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'],
     origin(origin, callback) {
       callback(null, origin === undefined || allowedOrigins.has(origin));
     },
