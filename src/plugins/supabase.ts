@@ -219,6 +219,27 @@ export function createSupabaseResources(config: Environment): SupabaseResources 
     });
   }
 
+  async function verifiedSessionClaims(accessToken: string) {
+    const { data, error } = await publicClient.auth.getClaims(accessToken);
+    if (error !== null) throw error;
+    return data?.claims ?? null;
+  }
+
+  async function resolveSessionClaims(accessToken: string) {
+    const claims = await verifiedSessionClaims(accessToken);
+    if (claims === null || claims.session_purpose !== undefined) return claims;
+    if (adminClient && typeof claims.session_id === 'string') {
+      const { data, error } = await adminClient.from('auth_session_purposes')
+        .select('purpose').eq('session_id', claims.session_id).maybeSingle();
+      if (error) throw error;
+      if (data) return { ...claims, session_purpose: data.purpose };
+    }
+    if (claims.amr?.length && claims.amr.every(entry => typeof entry !== 'string' && entry.method === 'password')) {
+      return { ...claims, session_purpose: 'standard' };
+    }
+    return claims;
+  }
+
   return {
     async getProfileByUserId(accessToken, userId): Promise<ProfileRecord | null> {
       const { data, error } = await forAccessToken(accessToken)
@@ -412,9 +433,7 @@ export function createSupabaseResources(config: Environment): SupabaseResources 
       return paths.length;
     },
     async getClaims(accessToken) {
-      const { data, error } = await publicClient.auth.getClaims(accessToken);
-      if (error !== null) throw error;
-      return data?.claims ?? null;
+      return resolveSessionClaims(accessToken);
     },
     async signInWithPassword(credentials) {
       const loginClient = createClient(
@@ -487,7 +506,7 @@ export function createSupabaseResources(config: Environment): SupabaseResources 
       if (data.session === null) {
         throw new Error('Supabase refreshSession did not return a session');
       }
-      if (sessionPurposeFromAccessToken(data.session.access_token) !== 'standard') {
+      if ((await resolveSessionClaims(data.session.access_token))?.session_purpose !== 'standard') {
         const error = new Error('Refresh is not allowed for this session purpose');
         Object.assign(error, { code: 'session_purpose_not_refreshable' });
         throw error;
@@ -610,6 +629,16 @@ export function createSupabaseResources(config: Environment): SupabaseResources 
       }
       if (data.session === null) {
         throw new Error('Supabase verifyOtp did not return a session');
+      }
+      if (adminClient && sessionPurposeFromAccessToken(data.session.access_token) === undefined) {
+        const claims = await verifiedSessionClaims(data.session.access_token);
+        if (typeof claims?.session_id === 'string' && type !== 'email_change') {
+          const { error: sessionError } = await adminClient.from('auth_session_purposes').upsert({
+            session_id: claims.session_id,
+            purpose: type === 'register' ? 'standard' : 'recovery',
+          });
+          if (sessionError) throw sessionError;
+        }
       }
       return {
         tokens: {

@@ -17,6 +17,7 @@ import {
 } from './config/logging.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import healthRoutes from './modules/health/health.routes.js';
+import fitnessRoutes from './modules/fitness/fitness.routes.js';
 import profilesRoutes from './modules/profiles/profiles.routes.js';
 import authPlugin, {
   SupabaseJwtVerifier,
@@ -104,6 +105,7 @@ export async function buildApp(
   await app.register(authPlugin, authOptions);
   await app.register(authRoutes);
   await app.register(profilesRoutes);
+  await app.register(fitnessRoutes);
   await app.register(healthRoutes);
 
   return app;
